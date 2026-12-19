@@ -1,0 +1,1468 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Đấu Súng Camera — FPS Người Thật</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05080a;color:#f2f7ee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  button{font:inherit;cursor:pointer}
+  #stage{position:fixed;inset:0;overflow:hidden;background:#0a141b;touch-action:none;user-select:none;-webkit-user-select:none}
+  #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:1}
+  #cam.mirror{transform:scaleX(-1)}
+  #demo{position:absolute;inset:0;z-index:1;display:block;background:linear-gradient(180deg,#6db9dd 0%,#b7e0ee 40%,#e6f0cf 66%,#79a855 66.2%,#557f3c 100%)}
+  #demo svg{position:absolute;inset:0;width:100%;height:100%}
+  canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:4}
+  canvas#gun3d{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:6;pointer-events:none}
+  #vignette{position:absolute;inset:0;z-index:5;pointer-events:none;background:radial-gradient(ellipse at center,transparent 56%,rgba(0,0,0,.5) 100%)}
+  #hurt{position:absolute;inset:0;z-index:7;background:radial-gradient(ellipse at center,transparent 34%,rgba(255,32,24,.62) 100%);opacity:0;pointer-events:none;transition:opacity .15s}
+  #lowhp{position:absolute;inset:0;z-index:7;background:radial-gradient(ellipse at center,transparent 46%,rgba(200,10,10,.5) 100%);opacity:0;pointer-events:none}
+  #flash{position:absolute;inset:0;z-index:7;background:#fff3c4;opacity:0;pointer-events:none}
+  /* fallback 2D gun if WebGL/CDN unavailable */
+  #gunFallback{display:none;position:absolute;z-index:6;right:52px;bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 22px);width:min(400px,64vw);pointer-events:none;filter:drop-shadow(0 12px 20px rgba(0,0,0,.6));transform-origin:85% 95%}
+  #gunFallback.recoil{animation:recoil .16s ease-out}
+  @keyframes recoil{0%{transform:translate(8px,16px) rotate(3deg)}100%{transform:none}}
+  /* crosshair */
+  #cross{position:absolute;z-index:9;width:58px;height:58px;margin:-29px 0 0 -29px;pointer-events:none;display:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.8))}
+  #cross .ring{position:absolute;inset:13px;border:2px solid rgba(182,243,78,.95);border-radius:50%;transition:transform .07s,border-color .07s}
+  #cross .dot{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#ff4747}
+  #cross .t{position:absolute;background:rgba(182,243,78,.95)}
+  #cross .t1{left:50%;top:0;width:2px;height:13px;margin-left:-1px}
+  #cross .t2{left:50%;bottom:0;width:2px;height:13px;margin-left:-1px}
+  #cross .t3{top:50%;left:0;height:2px;width:13px;margin-top:-1px}
+  #cross .t4{top:50%;right:0;height:2px;width:13px;margin-top:-1px}
+  #cross.hit .ring{border-color:#ffd23e;transform:scale(.78)}
+  #cross.kill .ring{border-color:#ff4747;transform:scale(1.25)}
+  #hitmark{position:absolute;z-index:9;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;opacity:0}
+  #hitmark:before,#hitmark:after{content:"";position:absolute;left:50%;top:0;width:3px;height:100%;background:#fff;border-radius:2px;box-shadow:0 0 6px rgba(0,0,0,.8)}
+  #hitmark:before{transform:rotate(45deg)}#hitmark:after{transform:rotate(-45deg)}
+  #hitmark.kill:before,#hitmark.kill:after{background:#ff4747}
+  /* HUD */
+  #hud{position:absolute;top:0;left:0;right:0;z-index:11;display:none;align-items:flex-start;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;pointer-events:none}
+  .panelBox{background:rgba(5,12,9,.72);border:1px solid rgba(182,243,78,.5);padding:7px 12px;backdrop-filter:blur(6px);clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+  #myBox{min-width:158px}
+  #myBox .name{font-size:11px;font-weight:900;letter-spacing:.14em;color:#b6f34e}
+  #myHpBarWrap{height:13px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);margin-top:4px;overflow:hidden}
+  #myHpBar{height:100%;width:100%;background:linear-gradient(90deg,#57d92e,#b6f34e);transition:width .18s}
+  #myHpBar.low{background:linear-gradient(90deg,#e8321e,#ffb03a)}
+  #myHpText{font-size:12px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+  #scoreBox{text-align:center;min-width:118px}
+  #scoreBox .big{font-size:24px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+  #scoreBox .big b{color:#b6f34e}#scoreBox .big i{color:#ff6b5e;font-style:normal}
+  #scoreBox .lab{font-size:9.5px;letter-spacing:.13em;color:#cfe6bd;font-weight:800;margin-top:3px;white-space:nowrap}
+  .spacer{flex:1}
+  .iconBtn{pointer-events:auto;width:44px;height:44px;flex:0 0 44px;border:1px solid rgba(255,255,255,.45);background:rgba(5,12,9,.72);color:#fff;font-size:18px;display:grid;place-items:center;backdrop-filter:blur(6px);clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+  .iconBtn:active{transform:scale(.94)}
+  #killfeed{position:absolute;z-index:10;top:calc(env(safe-area-inset-top,0px) + 132px);right:12px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;pointer-events:none}
+  .feed{background:rgba(5,12,9,.78);border-right:3px solid #b6f34e;padding:5px 10px;font-size:12.5px;font-weight:700;animation:feedIn .25s ease-out}
+  .feed.bad{border-right-color:#ff4747}
+  @keyframes feedIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+  #hint{display:none;position:absolute;z-index:10;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 92px);background:rgba(0,0,0,.62);border:1px solid rgba(182,243,78,.55);padding:7px 15px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none;transition:opacity .5s;max-width:94vw}
+  /* bottom controls */
+  #controls{position:absolute;z-index:11;left:0;right:0;bottom:0;display:none;align-items:flex-end;justify-content:space-between;padding:0 16px calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px);pointer-events:none}
+  #leftCtl{display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+  #lockBtn{min-height:46px;padding:0 16px;border:1.5px solid #ffd23e;background:rgba(80,58,0,.72);color:#ffe9a3;font-weight:900;letter-spacing:.04em;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);backdrop-filter:blur(6px)}
+  #lockBtn.arming{background:#ffd23e;color:#241a00;animation:pulse .7s ease-in-out infinite alternate}
+  @keyframes pulse{from{filter:brightness(1)}to{filter:brightness(1.25)}}
+  #ammoBox{background:rgba(5,12,9,.72);border:1px solid rgba(182,243,78,.5);padding:8px 14px;backdrop-filter:blur(6px);clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+  #ammoVal{font-size:27px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+  #ammoVal small{font-size:14px;color:#b6f34e}
+  #weaponName{font-size:10px;letter-spacing:.14em;color:#cfe6bd;font-weight:800}
+  #reloadBtn{margin-top:7px;width:100%;min-height:38px;border:1px solid rgba(255,210,62,.75);background:rgba(90,64,0,.55);color:#ffe9a3;font-weight:900;letter-spacing:.05em}
+  #reloadBtn:disabled{opacity:.45}
+  #fireBtn{pointer-events:auto;width:106px;height:106px;border-radius:50%;border:3px solid rgba(255,255,255,.7);background:radial-gradient(circle at 38% 32%,#ff8a5c,#e8321e 62%,#9c1307);color:#fff;font-weight:900;font-size:19px;letter-spacing:.05em;box-shadow:0 10px 26px rgba(0,0,0,.55),inset 0 -8px 16px rgba(0,0,0,.35);touch-action:none}
+  #fireBtn:active{transform:scale(.93)}
+  /* overlays */
+  .overlay{position:absolute;inset:0;z-index:20;display:block;padding:calc(env(safe-area-inset-top,0px) + 14px) 18px calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 30px);background:linear-gradient(180deg,rgba(3,9,8,.58),rgba(3,9,8,.86));overflow-y:auto}
+  .panel{width:min(580px,100%);margin:0 auto;text-align:center;padding:4px}
+  .kicker{font-size:12px;font-weight:900;letter-spacing:.34em;color:#ffd23e;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+  h1{margin:4px 0 0;font-size:clamp(30px,7.5vw,44px);line-height:1.02;font-weight:900;text-shadow:0 3px 0 rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.65)}
+  h1 .accent{color:#b6f34e}
+  .sub{margin:9px auto 2px;max-width:500px;color:#e2efdb;font-size:14.5px;line-height:1.55;text-shadow:0 1px 6px rgba(0,0,0,.75)}
+  .steps{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:11px 0 0}
+  .steps span{background:rgba(0,0,0,.55);border:1px solid rgba(182,243,78,.45);padding:8px 13px;font-size:12.5px;font-weight:700;color:#eef6e4;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+  .steps b{color:#ffd23e}
+  .weapons{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0 2px}
+  .weapon{min-height:94px;border:2px solid rgba(255,255,255,.3);background:rgba(6,16,12,.76);color:#fff;padding:12px 8px 10px;backdrop-filter:blur(6px);text-align:center;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+  .weapon svg{width:64px;height:34px}
+  .weapon .wname{font-weight:900;font-size:15px;margin-top:4px}
+  .weapon .wdesc{font-size:11.5px;color:#bcd6ae;line-height:1.35;margin-top:3px}
+  .weapon.sel{border-color:#b6f34e;background:rgba(42,78,18,.82);box-shadow:0 0 0 1px #b6f34e,0 8px 22px rgba(0,0,0,.45)}
+  .toggleRow{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 0;font-size:14px;font-weight:700}
+  .switch{width:56px;height:32px;border-radius:99px;border:2px solid rgba(255,255,255,.55);background:rgba(0,0,0,.5);position:relative;flex:0 0 56px}
+  .switch:after{content:"";position:absolute;top:3px;left:4px;width:22px;height:22px;border-radius:50%;background:#cfd8de;transition:left .18s,background .18s}
+  .switch.on{background:#3f7d12;border-color:#b6f34e}
+  .switch.on:after{left:26px;background:#eaffd0}
+  .bigBtn{display:block;width:100%;min-height:54px;margin-top:12px;border:0;background:linear-gradient(180deg,#a8e63e,#5da312);color:#10240a;font-size:19px;font-weight:900;letter-spacing:.02em;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.55);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+  .bigBtn:active{transform:scale(.98)}
+  .ghostBtn{display:block;width:100%;min-height:46px;margin-top:9px;border:1.5px solid rgba(255,255,255,.55);background:rgba(0,0,0,.38);color:#fff;font-size:15.5px;font-weight:800;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+  .ghostBtn:active{transform:scale(.98)}
+  #toast{position:absolute;z-index:30;left:50%;top:calc(env(safe-area-inset-top,0px) + 140px);transform:translateX(-50%);background:rgba(20,16,4,.9);border:1px solid #ffd23e;color:#ffe9a3;padding:10px 16px;font-size:14px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .3s;max-width:92vw;text-align:center}
+  /* death / killcam */
+  #deathOverlay{display:none;background:radial-gradient(ellipse at center,rgba(60,0,0,.55),rgba(10,0,0,.92));z-index:24}
+  .skull{font-size:74px;line-height:1;filter:drop-shadow(0 8px 24px rgba(0,0,0,.8))}
+  #deathTitle{font-size:clamp(40px,11vw,64px);font-weight:900;color:#ff4747;letter-spacing:.02em;text-shadow:0 4px 0 rgba(0,0,0,.6),0 12px 36px rgba(255,0,0,.35);margin:8px 0 2px}
+  #deathSub{color:#ffd9d4;font-size:16px;font-weight:700}
+  #respawnCount{font-size:54px;font-weight:900;color:#fff;margin-top:10px;font-variant-numeric:tabular-nums}
+  #killcam{display:none;position:absolute;z-index:18;left:50%;top:24%;transform:translate(-50%,-50%) rotate(-2deg);text-align:center;background:rgba(8,4,4,.88);border:2px solid #ff4747;padding:16px 30px 14px;pointer-events:none;box-shadow:0 18px 44px rgba(0,0,0,.65);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+  #killcam.show{display:block;animation:stamp .28s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes stamp{from{transform:translate(-50%,-50%) rotate(-2deg) scale(1.7);opacity:0}to{transform:translate(-50%,-50%) rotate(-2deg) scale(1);opacity:1}}
+  #killcam .kcTop{font-size:11px;font-weight:900;letter-spacing:.3em;color:#ffb3ab}
+  #killcam .kcTitle{font-size:clamp(28px,7.5vw,42px);font-weight:900;color:#ff4747;line-height:1.1}
+  #killcam .kcSub{font-size:13.5px;font-weight:700;color:#ffe2de;margin-top:3px}
+  #pauseOverlay,#overOverlay{display:none}
+  #deathOverlay .panel,#pauseOverlay .panel,#overOverlay .panel{margin-top:16vh}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0 4px}
+  .stat{background:rgba(6,16,12,.76);border:1px solid rgba(182,243,78,.4);padding:10px 4px}
+  .stat .v{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:10px;letter-spacing:.09em;color:#b9e986;font-weight:800;margin-top:2px}
+  #finalTitle{font-size:clamp(38px,10vw,58px);font-weight:900;line-height:1.05}
+  /* online remote tiles */
+  #remoteGrid{position:absolute;inset:0;z-index:2;display:none;gap:4px;background:#05080a}
+  #remoteGrid.n1{grid-template-columns:1fr}
+  #remoteGrid.n2{grid-template-columns:1fr 1fr}
+  #remoteGrid.n3,#remoteGrid.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+  .tile{position:relative;overflow:hidden;background:#10181f;min-height:0}
+  .tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .tile .tInfo{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 84px);z-index:3;pointer-events:none}
+  #remoteGrid.n2 .tInfo,#remoteGrid.n3 .tInfo,#remoteGrid.n4 .tInfo{top:8px}
+  .tile .tName{font-size:13px;font-weight:900;letter-spacing:.08em;text-shadow:0 2px 6px rgba(0,0,0,.85)}
+  .tile .tHpWrap{height:12px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.55);margin-top:3px;max-width:260px}
+  .tile .tHp{height:100%;width:100%;background:linear-gradient(90deg,#57d92e,#b6f34e);transition:width .18s}
+  .tile .tHp.low{background:linear-gradient(90deg,#e8321e,#ffb03a)}
+  .tile .tDead{display:none;position:absolute;inset:0;z-index:4;background:rgba(40,0,0,.62);place-items:center;text-align:center;font-weight:900;color:#ff6b5e;font-size:clamp(20px,5vw,34px);text-shadow:0 3px 12px rgba(0,0,0,.8);padding:10px}
+  .tile.dead .tDead{display:grid}
+  .tile .tFlash{position:absolute;inset:0;z-index:2;background:rgba(255,50,35,.45);opacity:0;pointer-events:none;transition:opacity .12s}
+  #localPip{display:none;position:absolute;z-index:10;left:12px;top:calc(env(safe-area-inset-top,0px) + 92px);width:92px;aspect-ratio:3/4;object-fit:cover;transform:scaleX(-1);border:2px solid rgba(182,243,78,.8);background:#000;box-shadow:0 8px 22px rgba(0,0,0,.55)}
+  /* online menu box */
+  .onlineBox{margin-top:12px;border:1.5px solid rgba(255,210,62,.65);background:rgba(24,18,2,.72);padding:12px;backdrop-filter:blur(6px);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);text-align:left}
+  .onlineBox .oTitle{font-weight:900;letter-spacing:.1em;color:#ffd23e;font-size:14px;text-align:center}
+  .onlineBox .oDesc{font-size:13px;color:#f0e6c8;line-height:1.45;text-align:center;margin-top:5px}
+  .oRow{display:flex;gap:8px;margin-top:9px}
+  .oRow input{flex:1;min-width:0;min-height:46px;background:rgba(0,0,0,.55);border:1.5px solid rgba(255,255,255,.45);color:#fff;font-size:17px;font-weight:800;padding:0 13px;text-transform:uppercase;letter-spacing:.14em}
+  .oRow input::placeholder{color:#9db3a4;letter-spacing:.03em;text-transform:none;font-weight:600}
+  #nameInput{text-transform:none;letter-spacing:.02em}
+  .oBtn{min-height:46px;padding:0 18px;border:0;background:linear-gradient(180deg,#ffd23e,#e09a06);color:#2a1c00;font-weight:900;font-size:15px;white-space:nowrap}
+  .oBtn:active{transform:scale(.97)}
+  .oBtn:disabled{opacity:.55}
+  #roomCodeWrap{display:none;text-align:center;margin-top:12px}
+  #roomCode{font-size:44px;font-weight:900;letter-spacing:.22em;color:#fff;line-height:1.1;text-shadow:0 4px 18px rgba(0,0,0,.7)}
+  #roomStatus{font-size:13.5px;color:#ffe9a3;font-weight:700;margin-top:4px}
+  @media (max-width:520px){
+    #myBox{min-width:118px;padding:6px 9px}
+    #scoreBox{min-width:86px;padding:6px 8px}#scoreBox .big{font-size:19px}#scoreBox .lab{font-size:8px}
+    .iconBtn{width:39px;height:39px;flex-basis:39px;font-size:15px}
+    #hud{gap:5px;padding-left:8px;padding-right:8px}
+    #fireBtn{width:94px;height:94px}
+    #hint{font-size:12px;top:calc(env(safe-area-inset-top,0px) + 82px)}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .weapon{min-height:104px}.weapon svg{width:60px}
+    #killfeed{top:calc(env(safe-area-inset-top,0px) + 122px)}
+    h1{font-size:29px}.sub{display:none}.steps{display:none}
+    .weapon{min-height:66px;padding:7px 5px 6px}.weapon .wdesc{display:none}.weapon svg{width:48px;height:25px}
+    .toggleRow{font-size:12.5px;margin-top:8px}.onlineBox .oDesc{display:none}
+    .bigBtn{min-height:50px;font-size:16px}.ghostBtn{min-height:44px}
+    .steps span{padding:6px 10px;font-size:11.5px}
+    #localPip{width:70px;top:calc(env(safe-area-inset-top,0px) + 80px)}
+    #remoteGrid.n2{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  }
+  @media (prefers-reduced-motion:reduce){#lockBtn.arming{animation:none}#killcam.show{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" autoplay playsinline muted></video>
+  <div id="remoteGrid"></div>
+  <video id="localPip" autoplay playsinline muted></video>
+  <div id="demo" aria-hidden="true">
+    <svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice">
+      <circle cx="665" cy="88" r="42" fill="#ffe98a"/><circle cx="665" cy="88" r="60" fill="#ffe98a" opacity=".3"/>
+      <g fill="#ffffff" opacity=".92"><ellipse cx="150" cy="88" rx="70" ry="23"/><ellipse cx="202" cy="74" rx="47" ry="19"/></g>
+      <g fill="#ffffff" opacity=".8"><ellipse cx="500" cy="132" rx="80" ry="23"/><ellipse cx="562" cy="118" rx="49" ry="18"/></g>
+      <path d="M0 405 L150 318 L300 395 L470 298 L640 390 L800 328 L800 600 L0 600Z" fill="#8fbf6d"/>
+      <g fill="#5b7d8c"><rect x="36" y="298" width="68" height="142"/><rect x="120" y="258" width="54" height="182"/><rect x="642" y="278" width="62" height="162"/><rect x="716" y="318" width="50" height="122"/></g>
+      <g fill="#ffe9a3"><rect x="52" y="320" width="14" height="18"/><rect x="80" y="350" width="14" height="18"/><rect x="136" y="286" width="13" height="17"/><rect x="658" y="304" width="14" height="18"/><rect x="730" y="342" width="13" height="16"/></g>
+      <g><rect x="262" y="390" width="13" height="50" fill="#7a5230"/><circle cx="268" cy="366" r="40" fill="#3e7d33"/><circle cx="240" cy="388" r="26" fill="#4c9440"/></g>
+      <g><rect x="540" y="402" width="12" height="44" fill="#7a5230"/><circle cx="546" cy="382" r="33" fill="#3e7d33"/><circle cx="520" cy="400" r="21" fill="#4c9440"/></g>
+      <path d="M0 468 Q200 438 420 466 T800 460 L800 600 L0 600Z" fill="#67984c"/>
+    </svg>
+  </div>
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <canvas id="gun3d"></canvas>
+  <div id="gunFallback" aria-hidden="true">
+    <svg viewBox="0 0 430 230" width="100%">
+      <path d="M8 74 L250 52 L392 66 L402 104 L272 118 L262 156 L302 222 L248 230 L202 140 L118 148 L108 112 L34 108 L14 92Z" fill="#232a30"/>
+      <path d="M8 74 L250 52 L392 66 L394 84 L150 98 L34 102 L14 90Z" fill="#39434c"/>
+      <rect x="2" y="70" width="32" height="30" rx="5" fill="#141a1f"/>
+      <rect x="252" y="34" width="44" height="22" rx="6" fill="#141a1f"/><circle cx="274" cy="45" r="8" fill="#7fd4ff"/>
+      <path d="M252 132 L276 132 L292 206 L262 212Z" fill="#1a2127"/>
+      <path d="M302 222 L248 230 L236 196 L282 184Z" fill="#2c353d"/>
+      <circle cx="372" cy="90" r="8" fill="#b6f34e"/>
+    </svg>
+  </div>
+  <div id="hurt"></div>
+  <div id="lowhp"></div>
+  <div id="flash"></div>
+  <div id="cross"><div class="ring"></div><div class="t t1"></div><div class="t t2"></div><div class="t t3"></div><div class="t t4"></div><div class="dot"></div></div>
+  <div id="hitmark"></div>
+
+  <div id="hud">
+    <div class="panelBox" id="myBox">
+      <div class="name">BẠN</div>
+      <div id="myHpBarWrap"><div id="myHpBar"></div></div>
+      <div id="myHpText">100 HP</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="panelBox" id="scoreBox">
+      <div class="big"><b id="killVal">0</b> : <i id="deathVal">0</i></div>
+      <div class="lab">HẠ : BỊ HẠ</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="iconBtn" id="switchBtn" aria-label="Đổi camera trước sau" title="Đổi camera">⇄</button>
+    <button class="iconBtn" id="soundBtn" aria-label="Bật tắt tiếng" title="Âm thanh">🔊</button>
+    <button class="iconBtn" id="pauseBtn" aria-label="Tạm dừng" title="Tạm dừng">⏸</button>
+  </div>
+  <div id="killfeed"></div>
+  <div id="hint">Chạm vào người đối thủ để bắn!</div>
+
+  <div id="controls">
+    <div id="leftCtl">
+      <button id="lockBtn">＋ KHÓA NGƯỜI</button>
+      <div id="ammoBox">
+        <div id="weaponName">SÚNG TRƯỜNG</div>
+        <div id="ammoVal">30 <small>/ 30</small></div>
+        <button id="reloadBtn">⟳ NẠP ĐẠN</button>
+      </div>
+    </div>
+    <button id="fireBtn" aria-label="Bắn">BẮN</button>
+  </div>
+
+  <div id="killcam">
+    <div class="kcTop">MÀN HÌNH CỦA ĐỐI THỦ</div>
+    <div class="kcTitle">💀 BẠN ĐÃ BỊ HẠ!</div>
+    <div class="kcSub" id="killcamSub">Đối thủ hồi sinh sau 5 giây…</div>
+  </div>
+  <div id="toast" role="status"></div>
+
+  <!-- MENU -->
+  <div class="overlay" id="menuOverlay">
+    <div class="panel">
+      <div class="kicker">FPS · GÓC NHÌN TỪ SÚNG</div>
+      <h1>ĐẤU SÚNG<br><span class="accent">NGƯỜI THẬT</span></h1>
+      <p class="sub">Đấu súng FPS với người thật: tạo phòng, gửi mã cho bạn bè — camera quay người từng người, súng 3D hiện ngay trước mắt, chạm vào người đối thủ để bắn. Máu bên máy họ tụt dần, hết máu màn hình họ hiện <b>“BẠN ĐÃ BỊ HẠ”</b>!</p>
+      <div class="steps">
+        <span><b>1</b> Tạo phòng, gửi mã</span>
+        <span><b>2</b> Bạn bè nhập mã vào trận</span>
+        <span><b>3</b> Chạm vào người họ để bắn</span>
+        <span><b>🎯</b> Trúng đầu ×1.8 sát thương</span>
+      </div>
+      <div class="weapons" role="radiogroup" aria-label="Chọn súng">
+        <button class="weapon" data-weapon="pistol" role="radio" aria-checked="false">
+          <svg viewBox="0 0 120 60"><path d="M6 20 L78 16 L92 20 L92 30 L62 32 L58 40 L72 56 L56 58 L44 36 L24 37 L20 30 L8 30Z" fill="#cfd8de"/><rect x="4" y="19" width="10" height="11" fill="#8b979f"/></svg>
+          <div class="wname">Súng lục</div><div class="wdesc">12 viên · 18 dmg<br>nạp đạn nhanh</div>
+        </button>
+        <button class="weapon sel" data-weapon="rifle" role="radio" aria-checked="true">
+          <svg viewBox="0 0 120 60"><path d="M2 24 L84 20 L104 24 L104 31 L70 33 L66 40 L80 56 L64 58 L52 37 L34 38 L30 31 L4 31Z" fill="#cfd8de"/><rect x="52" y="12" width="18" height="9" rx="3" fill="#8b979f"/><rect x="0" y="23" width="9" height="9" fill="#8b979f"/></svg>
+          <div class="wname">Súng trường</div><div class="wdesc">30 viên · giữ để bắn<br>liên thanh</div>
+        </button>
+        <button class="weapon" data-weapon="shotgun" role="radio" aria-checked="false">
+          <svg viewBox="0 0 120 60"><path d="M4 22 L76 18 L98 23 L98 33 L64 35 L58 42 L74 57 L56 59 L42 38 L26 39 L20 32 L6 31Z" fill="#cfd8de"/><path d="M30 32 L58 30 L58 38 L32 39Z" fill="#a9743c"/><rect x="2" y="21" width="11" height="11" fill="#8b979f"/></svg>
+          <div class="wname">Shotgun</div><div class="wdesc">6 viên · 34 dmg<br>chùm đạn diện rộng</div>
+        </button>
+      </div>
+      <div class="toggleRow">
+        <button class="switch on" id="returnFireToggle" aria-label="Đối thủ bắn trả"></button>
+        <span>Đối thủ bắn trả — bạn cũng mất máu, hết máu là bị hạ!</span>
+      </div>
+      <div class="onlineBox">
+        <div class="oTitle">🌐 ĐẤU ONLINE — MỖI NGƯỜI MỘT MÁY</div>
+        <div class="oDesc">Camera trước quay người bạn gửi sang máy đối thủ và ngược lại. Nhiều bạn cùng nhập một mã phòng để vào đấu chung!</div>
+        <div class="oRow"><input id="nameInput" maxlength="14" placeholder="Tên của bạn (VD: King)" autocomplete="off"></div>
+        <div class="oRow"><button class="oBtn" id="createRoomBtn" style="flex:1">＋ TẠO PHÒNG</button></div>
+        <div class="oRow">
+          <input id="joinCodeInput" maxlength="6" placeholder="Nhập mã phòng" autocomplete="off">
+          <button class="oBtn" id="joinRoomBtn">VÀO PHÒNG</button>
+        </div>
+        <div id="roomCodeWrap">
+          <div style="font-size:11px;font-weight:900;letter-spacing:.28em;color:#ffd23e">MÃ PHÒNG CỦA BẠN — GỬI CHO BẠN BÈ</div>
+          <div id="roomCode">------</div>
+          <div id="roomStatus">Đang chờ người chơi vào…</div>
+          <div class="oRow">
+            <button class="oBtn" id="copyCodeBtn" style="flex:1">⧉ SAO CHÉP MÃ</button>
+            <button class="oBtn" id="enterMatchBtn" style="flex:1;background:linear-gradient(180deg,#a8e63e,#5da312);color:#10240a">VÀO TRẬN ▶</button>
+          </div>
+        </div>
+      </div>
+      <button class="bigBtn" id="startCamBtn">📷 CHƠI CÙNG KHUNG HÌNH (1 MÁY)</button>
+      <button class="ghostBtn" id="startDemoBtn">Chơi thử mô phỏng</button>
+    </div>
+  </div>
+
+  <!-- DEATH -->
+  <div class="overlay" id="deathOverlay">
+    <div class="panel">
+      <div class="skull">💀</div>
+      <div id="deathTitle">BẠN ĐÃ BỊ HẠ!</div>
+      <div id="deathSub">Đối thủ đã hạ gục bạn</div>
+      <div id="respawnCount">4</div>
+      <p class="sub">Hồi sinh sau…</p>
+    </div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="overlay" id="pauseOverlay">
+    <div class="panel">
+      <h1>TẠM <span class="accent">DỪNG</span></h1>
+      <p class="sub" id="pauseScore">Tỉ số 0 : 0</p>
+      <button class="bigBtn" id="resumeBtn">▶ ĐẤU TIẾP</button>
+      <button class="ghostBtn" id="clearTargetsBtn">Xóa các mục tiêu đã khóa</button>
+      <button class="ghostBtn" id="restartBtn">Đấu lại từ đầu</button>
+      <button class="ghostBtn" id="quitBtn">Về màn hình chính</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay" id="overOverlay">
+    <div class="panel">
+      <div class="skull" id="overIcon">🏆</div>
+      <div id="finalTitle">CHIẾN THẮNG!</div>
+      <p class="sub" id="overMsg">Bạn là xạ thủ số một!</p>
+      <div class="stats">
+        <div class="stat"><div class="v" id="stKills">0</div><div class="l">HẠ GỤC</div></div>
+        <div class="stat"><div class="v" id="stDeaths">0</div><div class="l">BỊ HẠ</div></div>
+        <div class="stat"><div class="v" id="stAcc">0%</div><div class="l">ĐỘ CHÍNH XÁC</div></div>
+        <div class="stat"><div class="v" id="stHead">0</div><div class="l">TRÚNG ĐẦU</div></div>
+      </div>
+      <button class="bigBtn" id="againBtn">⟳ ĐẤU LẠI</button>
+      <button class="ghostBtn" id="menuBtn">Đổi súng / về màn hình chính</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var stage=$("stage"),canvas=$("game"),ctx=canvas.getContext("2d");
+var video=$("cam"),demo=$("demo"),cross=$("cross"),hitmark=$("hitmark");
+var W=0,H=0,DPR=1;
+var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  W=stage.clientWidth;H=stage.clientHeight;
+  canvas.width=W*DPR;canvas.height=H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(renderer){renderer.setSize(W,H);camera3.aspect=W/H;camera3.updateProjectionMatrix();layoutGun()}
+}
+window.addEventListener("resize",resize);
+
+var WEAPONS={
+  pistol:{name:"SÚNG LỤC",ammo:12,rate:240,reload:800,dmg:18,spread:0,kick:.7},
+  rifle:{name:"SÚNG TRƯỜNG",ammo:30,rate:115,reload:1350,dmg:12,spread:5,kick:.55},
+  shotgun:{name:"SHOTGUN",ammo:6,rate:700,reload:1600,dmg:34,spread:58,kick:1.9}
+};
+var weaponKey="rifle",returnFire=true;
+document.querySelectorAll(".weapon").forEach(function(b){
+  b.addEventListener("click",function(){
+    document.querySelectorAll(".weapon").forEach(function(x){x.classList.remove("sel");x.setAttribute("aria-checked","false")});
+    b.classList.add("sel");b.setAttribute("aria-checked","true");
+    weaponKey=b.getAttribute("data-weapon");buildGun();beep(660,.05,"sine",.12);
+  });
+});
+$("returnFireToggle").addEventListener("click",function(){
+  returnFire=!returnFire;this.classList.toggle("on",returnFire);beep(returnFire?760:420,.06,"sine",.12);
+});
+
+/* ---------- audio ---------- */
+var AC=null,muted=false;
+function audio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==="suspended")AC.resume();return AC}
+function beep(freq,dur,type,vol,slideTo){
+  if(muted)return;var ac=audio();if(!ac)return;
+  var o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(30,slideTo),t+dur);
+  g.gain.setValueAtTime(vol||.15,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.02);
+}
+function noiseBurst(dur,vol,filterFreq){
+  if(muted)return;var ac=audio();if(!ac)return;
+  var n=Math.floor(ac.sampleRate*dur),buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+  for(var i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  var src=ac.createBufferSource();src.buffer=buf;
+  var f=ac.createBiquadFilter();f.type="lowpass";f.frequency.value=filterFreq||3200;
+  var g=ac.createGain();g.gain.setValueAtTime(vol,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+dur);
+  src.connect(f);f.connect(g);g.connect(ac.destination);src.start();
+}
+function sShoot(){noiseBurst(weaponKey==="shotgun"?.34:.16,weaponKey==="shotgun"?.75:.55,weaponKey==="shotgun"?1300:4000);beep(140,.12,"triangle",.4,42)}
+function sEnemyShoot(){noiseBurst(.14,.28,1800);beep(110,.1,"triangle",.2,50)}
+function sHitmark(head){beep(head?1500:1050,.06,"square",.13)}
+function sKill(){[660,880,1320].forEach(function(f,i){setTimeout(function(){beep(f,.16,"sine",.18)},i*85)});noiseBurst(.4,.5,600)}
+function sHurt(){beep(190,.14,"sawtooth",.22,90)}
+function sReload(){beep(320,.06,"square",.1);setTimeout(function(){beep(210,.06,"square",.12)},260);setTimeout(function(){beep(540,.07,"square",.14)},560)}
+function sEmpty(){beep(980,.05,"square",.08)}
+function sLock(){beep(880,.07,"sine",.15);setTimeout(function(){beep(1318,.09,"sine",.15)},75)}
+
+/* ---------- state ---------- */
+var state="menu"; // menu | playing | paused | dead | over
+var myHp=100,kills=0,deaths=0,shots=0,hits=0,headshots=0;
+var ammo=30,lastShot=0,reloading=false,lastHurtAt=0,enemyTimer=2.2,respawnAt=0;
+var players=[],particles=[],floaters=[],tracers=[],shells=[];
+var aimX=innerWidth/2,aimY=innerHeight/2,shake=0;
+var usingCamera=false,facing="environment",stream=null,demoMode=false;
+var armingLock=false,playerSeq=0,faceSeenToast=false;
+var mode="local"; // local | online
+var myName="NGƯỜI CHƠI",peer=null,peers={},isHost=false,roomCode="",localStream=null,joinTimer=null;
+var COLORS=["#ff5a6e","#ffb03a","#4aa8ff","#b678ff","#37e08b","#ff7ad9"];
+var NAMES=["ĐỐI THỦ 1","ĐỐI THỦ 2","ĐỐI THỦ 3","ĐỐI THỦ 4","ĐỐI THỦ 5","ĐỐI THỦ 6"];
+
+function toast(msg,ms){
+  var t=$("toast");t.textContent=msg;t.style.opacity=1;
+  clearTimeout(t._h);t._h=setTimeout(function(){t.style.opacity=0},ms||3000);
+}
+function feed(text,bad){
+  var box=$("killfeed"),d=document.createElement("div");
+  d.className="feed"+(bad?" bad":"");d.textContent=text;box.appendChild(d);
+  while(box.children.length>4)box.removeChild(box.firstChild);
+  setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d)},3600);
+}
+
+/* ---------- players / targets ---------- */
+function makePlayer(kind,x,y){
+  playerSeq++;
+  return {id:playerSeq,kind:kind,name:NAMES[(playerSeq-1)%NAMES.length],
+    color:COLORS[(playerSeq-1)%COLORS.length],hp:100,dead:false,respawnAt:0,
+    x:x,y:y,headX:x,headY:y-90,rx:78,ry:118,headR:40,flash:0,lastSeen:performance.now(),
+    shirt:COLORS[(playerSeq+1)%COLORS.length],phase:Math.random()*6.28,baseX:x};
+}
+function resetPlayers(){
+  players=[];playerSeq=0;faceSeenToast=false;
+  if(demoMode){
+    [.22,.5,.78].forEach(function(fx,i){
+      var p=makePlayer("demo",W*fx,H*.58);p.baseX=fx;p.name="ĐỐI THỦ "+(i+1);players.push(p);
+    });
+  }else{
+    var d=makePlayer("default",W/2,H*.46);d.name="ĐỐI THỦ";players.push(d);
+  }
+}
+function removeDefault(){
+  players=players.filter(function(p){return p.kind!=="default"});
+}
+function alivePlayers(){return players.filter(function(p){return !p.dead})}
+
+/* ---------- camera ---------- */
+function stopStream(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
+function startCamera(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject(new Error("no-api"));
+  stopStream();
+  return navigator.mediaDevices.getUserMedia({
+    video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}},audio:false
+  }).then(function(s){
+    stream=s;video.srcObject=s;
+    var track=s.getVideoTracks()[0];
+    var actual=track&&track.getSettings?track.getSettings().facingMode:null;
+    video.classList.toggle("mirror",actual==="user"||(!actual&&facing==="user"));
+    video.style.display="block";demo.style.display="none";usingCamera=true;demoMode=false;
+    return video.play().catch(function(){});
+  });
+}
+$("switchBtn").addEventListener("click",function(e){
+  e.stopPropagation();
+  if(mode==="online"){toast("Đang đấu online — camera trước đang quay bạn cho đối thủ",2400);return}
+  if(!usingCamera){toast("Đang chơi mô phỏng — chưa bật camera");return}
+  facing=(facing==="environment")?"user":"environment";
+  startCamera().then(function(){toast(facing==="user"?"Camera trước — quay chính bạn":"Camera sau — hướng vào đối thủ",2000)})
+    .catch(function(){toast("Không đổi được camera")});
+});
+$("soundBtn").addEventListener("click",function(e){
+  e.stopPropagation();muted=!muted;$("soundBtn").textContent=muted?"🔇":"🔊";
+  if(!muted)beep(660,.06,"sine",.12);
+});
+
+/* ---------- face detection (when the browser supports it) ---------- */
+var faceDetector=null,faceBusy=false,lastFaceCheck=0;
+try{if(typeof FaceDetector!=="undefined")faceDetector=new FaceDetector({fastMode:true,maxDetectedFaces:6})}catch(e){}
+function checkFaces(now){
+  if(mode!=="local"||!faceDetector||!usingCamera||state!=="playing"||faceBusy||now-lastFaceCheck<280)return;
+  if(!video.videoWidth)return;
+  lastFaceCheck=now;faceBusy=true;
+  faceDetector.detect(video).then(function(faces){
+    faceBusy=false;
+    if(!faces||!faces.length)return;
+    var vw=video.videoWidth,vh=video.videoHeight;
+    var scale=Math.max(W/vw,H/vh),dw=vw*scale,dh=vh*scale,ox=(W-dw)/2,oy=(H-dh)/2;
+    var mirrored=video.classList.contains("mirror");
+    faces.forEach(function(f){
+      var b=f.boundingBox;
+      var cx=ox+(b.x+b.width/2)*scale,cy=oy+(b.y+b.height/2)*scale;
+      if(mirrored)cx=W-cx;
+      var fw=b.width*scale,fh=b.height*scale;
+      var best=null,bestD=1e9;
+      players.forEach(function(p){
+        if(p.kind!=="face")return;
+        var d=Math.hypot(p.headX-cx,p.headY-cy);
+        if(d<bestD){bestD=d;best=p}
+      });
+      if(best&&bestD<Math.max(140,fw*1.6)){
+        best.headX=cx;best.headY=cy;best.x=cx;best.y=cy+fh*1.55;
+        best.headR=Math.max(26,fw*.55);best.rx=Math.max(52,fw*.95);best.ry=Math.max(80,fh*1.9);
+        best.lastSeen=now;
+      }else if(players.filter(function(p){return p.kind==="face"}).length<6){
+        removeDefault();
+        var p=makePlayer("face",cx,cy+fh*1.55);
+        p.headX=cx;p.headY=cy;p.headR=Math.max(26,fw*.55);
+        p.rx=Math.max(52,fw*.95);p.ry=Math.max(80,fh*1.9);p.lastSeen=now;
+        players.push(p);
+        if(!faceSeenToast){faceSeenToast=true;toast("Đã nhận diện người chơi — chạm vào họ để bắn!",2600);sLock()}
+      }
+    });
+  }).catch(function(){faceBusy=false});
+}
+
+/* ---------- 3D gun (three.js) ---------- */
+var renderer=null,scene3=null,camera3=null,gunGroup=null,muzzleMesh=null,muzzleLight=null;
+var gunBase={x:.62,y:-.58,z:-1.55,ry:.10,rx:-.02,s:1};
+var recoilAmt=0,muzzleUntil=0,gunCur={x:0,y:0,ry:0};
+function mat(color,rough,metal){return new THREE.MeshStandardMaterial({color:color,roughness:rough==null?.55:rough,metalness:metal==null?.55:metal})}
+function box(parent,w,h,d,x,y,z,m,rx,ry,rz){
+  var mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+  mesh.position.set(x,y,z);mesh.rotation.set(rx||0,ry||0,rz||0);parent.add(mesh);return mesh;
+}
+function cylZ(parent,r,len,x,y,z,m,r2){
+  var mesh=new THREE.Mesh(new THREE.CylinderGeometry(r2==null?r:r2,r,len,20),m);
+  mesh.rotation.x=Math.PI/2;mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+}
+function buildGun(){
+  if(!scene3)return;
+  if(gunGroup)scene3.remove(gunGroup);
+  gunGroup=new THREE.Group();
+  var dark=mat(0x232a30,.45,.7),darker=mat(0x141a1f,.5,.65),mid=mat(0x39434c,.4,.75),
+      tan=mat(0x9a7a4a,.8,.1),accent=mat(0xb6f34e,.4,.3),glove=mat(0x2e3a2e,.9,.05),
+      skin=mat(0xd9a066,.85,0);
+  var tipZ=-1.62;
+  if(weaponKey==="pistol"){
+    box(gunGroup,.15,.17,.78,0,.08,-.28,mid);                 // slide
+    box(gunGroup,.13,.1,.7,0,-.03,-.24,dark);                  // frame
+    cylZ(gunGroup,.045,.16,0,.09,-.72,darker);                 // barrel tip
+    box(gunGroup,.03,.09,.03,0,.21,-.6,darker);                // front sight
+    box(gunGroup,.03,.07,.1,0,.2,.06,darker);                  // rear sight
+    box(gunGroup,.14,.52,.2,0,-.34,.1,dark,.32);               // grip
+    box(gunGroup,.15,.1,.24,0,-.58,.19,darker,.32);            // mag base
+    box(gunGroup,.02,.16,.3,.085,.08,-.3,accent);              // accent stripe
+    var hand=new THREE.Mesh(new THREE.SphereGeometry(.15,18,14),skin);
+    hand.scale.set(1,1.25,1.15);hand.position.set(.02,-.36,.14);gunGroup.add(hand);
+    box(gunGroup,.2,.2,.42,.03,-.62,.42,mat(0x33413a,.9,.05),.5); // sleeve
+    tipZ=-.82;
+  }else{
+    var shotgun=weaponKey==="shotgun";
+    box(gunGroup,.17,.24,.95,0,0,0,dark);                      // receiver
+    box(gunGroup,.15,.07,.95,0,.155,0,mid);                    // top rail
+    for(var i=0;i<6;i++)box(gunGroup,.17,.035,.07,0,.2,-.38+i*.15,darker);
+    box(gunGroup,.16,.19,.72,0,-.01,-.8,shotgun?tan:mid);      // handguard / pump
+    if(!shotgun)for(var j=0;j<4;j++)box(gunGroup,.175,.1,.06,0,-.01,-1.05+j*.17,darker);
+    cylZ(gunGroup,shotgun?.055:.034,shotgun?.62:.55,0,.045,shotgun?-1.42:-1.4,darker); // barrel
+    cylZ(gunGroup,shotgun?.07:.052,.16,0,.045,shotgun?-1.76:-1.7,dark);                // muzzle brake
+    box(gunGroup,.035,.13,.035,0,.2,-1.18,darker);             // front post
+    if(shotgun){
+      cylZ(gunGroup,.04,.6,0,-.09,-1.25,mid);                  // tube magazine
+    }else{
+      cylZ(gunGroup,.075,.44,0,.31,-.08,darker);               // scope tube
+      cylZ(gunGroup,.09,.1,0,.31,-.3,dark);
+      cylZ(gunGroup,.088,.09,0,.31,.14,dark);
+      var lens=new THREE.Mesh(new THREE.CircleGeometry(.062,24),
+        new THREE.MeshBasicMaterial({color:0x7fd4ff}));
+      lens.position.set(0,.31,.19);gunGroup.add(lens);
+      box(gunGroup,.06,.12,.08,0,.2,-.2,darker);box(gunGroup,.06,.12,.08,0,.2,.05,darker);
+      box(gunGroup,.02,.14,.5,.095,0,-.05,accent);             // accent stripe
+    }
+    box(gunGroup,.13,.46,.19,0,-.36,-.12,dark,.38);            // magazine
+    box(gunGroup,.12,.34,.15,0,-.3,.3,darker,.55);             // pistol grip
+    var guard=new THREE.Mesh(new THREE.TorusGeometry(.09,.018,10,22,Math.PI),darker);
+    guard.position.set(0,-.17,.13);guard.rotation.z=Math.PI;gunGroup.add(guard);
+    box(gunGroup,.15,.2,.62,0,-.03,.72,dark,-.06);             // stock
+    box(gunGroup,.16,.3,.14,0,-.1,1.0,darker,-.06);            // butt pad
+    box(gunGroup,.17,.09,.4,0,.1,.66,mid);                     // cheek rest
+    /* hands: front glove on handguard, rear hand on grip */
+    var fh=new THREE.Mesh(new THREE.SphereGeometry(.14,18,14),glove);
+    fh.scale.set(1.05,.85,1.5);fh.position.set(.03,-.16,-.82);gunGroup.add(fh);
+    box(gunGroup,.19,.19,.5,.05,-.3,-.45,mat(0x33413a,.9,.05),.9,0,.15);
+    var rh=new THREE.Mesh(new THREE.SphereGeometry(.135,18,14),skin);
+    rh.scale.set(1,1.2,1.1);rh.position.set(.02,-.32,.34);gunGroup.add(rh);
+    box(gunGroup,.2,.2,.44,.04,-.58,.62,mat(0x33413a,.9,.05),.55);
+    tipZ=shotgun?-1.86:-1.8;
+  }
+  /* muzzle flash */
+  muzzleMesh=new THREE.Group();
+  var flashMat=new THREE.MeshBasicMaterial({color:0xffd23e,transparent:true,opacity:.95,blending:THREE.AdditiveBlending,depthWrite:false});
+  var cone=new THREE.Mesh(new THREE.ConeGeometry(.17,.55,10),flashMat);
+  cone.rotation.x=-Math.PI/2;cone.position.z=-.24;muzzleMesh.add(cone);
+  var core=new THREE.Mesh(new THREE.ConeGeometry(.09,.4,10),
+    new THREE.MeshBasicMaterial({color:0xfff6c9,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
+  core.rotation.x=-Math.PI/2;core.position.z=-.16;muzzleMesh.add(core);
+  for(var k=0;k<4;k++){
+    var spike=new THREE.Mesh(new THREE.ConeGeometry(.045,.42,6),flashMat);
+    spike.rotation.z=k*Math.PI/2+.4;spike.position.set(Math.cos(k*Math.PI/2+.4)*.14,Math.sin(k*Math.PI/2+.4)*.14,-.05);
+    muzzleMesh.add(spike);
+  }
+  muzzleMesh.position.set(0,weaponKey==="pistol"?.09:.045,tipZ);
+  muzzleMesh.visible=false;
+  gunGroup.add(muzzleMesh);
+  muzzleLight=new THREE.PointLight(0xffb03a,0,6);
+  muzzleLight.position.copy(muzzleMesh.position);gunGroup.add(muzzleLight);
+  gunGroup.userData.tipZ=tipZ;
+  scene3.add(gunGroup);
+  layoutGun();
+}
+function layoutGun(){
+  if(!gunGroup)return;
+  var portrait=H>W;
+  if(weaponKey==="pistol"){
+    gunBase={x:portrait?.3:.42,y:portrait?-.52:-.48,z:-1.25,ry:.07,rx:-.02,s:1};
+  }else{
+    gunBase={x:portrait?.44:.68,y:portrait?-.6:-.56,z:portrait?-1.75:-1.6,ry:.1,rx:-.02,s:portrait?.92:1};
+  }
+  gunGroup.scale.setScalar(gunBase.s);
+}
+function initGun3D(){
+  if(typeof THREE==="undefined"){$("gun3d").style.display="none";return false}
+  try{
+    renderer=new THREE.WebGLRenderer({canvas:$("gun3d"),alpha:true,antialias:true});
+  }catch(e){$("gun3d").style.display="none";return false}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  scene3=new THREE.Scene();
+  camera3=new THREE.PerspectiveCamera(55,W/H,.05,50);
+  scene3.add(new THREE.AmbientLight(0xffffff,.75));
+  var key=new THREE.DirectionalLight(0xfff2d8,1.15);key.position.set(2.5,3.5,2);scene3.add(key);
+  var rim=new THREE.DirectionalLight(0x9fd4ff,.55);rim.position.set(-3,1.5,-2);scene3.add(rim);
+  buildGun();resize();
+  return true;
+}
+var has3D=false;
+function muzzleScreenPos(){
+  if(has3D&&gunGroup&&muzzleMesh){
+    var v=new THREE.Vector3();
+    muzzleMesh.getWorldPosition(v);v.project(camera3);
+    return {x:(v.x*.5+.5)*W,y:(-v.y*.5+.5)*H};
+  }
+  return {x:W*.6,y:H*.74};
+}
+function updateGun(now,dt){
+  if(has3D&&gunGroup){
+    recoilAmt=Math.max(0,recoilAmt-dt*7);
+    var swayX=(aimX/Math.max(W,1)-.5),swayY=(aimY/Math.max(H,1)-.5);
+    gunCur.x+=((gunBase.x+swayX*.14)-gunCur.x)*Math.min(1,dt*9);
+    gunCur.y+=((gunBase.y-swayY*.1)-gunCur.y)*Math.min(1,dt*9);
+    gunCur.ry+=((gunBase.ry-swayX*.22)-gunCur.ry)*Math.min(1,dt*9);
+    var bob=reduced?0:Math.sin(now/620)*.008;
+    gunGroup.position.set(gunCur.x,gunCur.y+bob-recoilAmt*.05,gunBase.z+recoilAmt*.16);
+    gunGroup.rotation.set(gunBase.rx+recoilAmt*.14,gunCur.ry,0);
+    var flashing=now<muzzleUntil;
+    if(muzzleMesh){muzzleMesh.visible=flashing;if(flashing)muzzleMesh.rotation.z=Math.random()*6.28}
+    if(muzzleLight)muzzleLight.intensity=flashing?2.4:0;
+    renderer.render(scene3,camera3);
+  }
+}
+
+/* ---------- HUD ---------- */
+function renderHUD(){
+  $("killVal").textContent=kills;$("deathVal").textContent=deaths;
+  var bar=$("myHpBar");bar.style.width=Math.max(0,myHp)+"%";
+  bar.classList.toggle("low",myHp<=32);
+  $("myHpText").textContent=Math.ceil(Math.max(0,myHp))+" HP";
+  $("lowhp").style.opacity=(state==="playing"&&myHp<=32)?.55+Math.sin(performance.now()/240)*.3:0;
+  $("weaponName").textContent=WEAPONS[weaponKey].name;
+  $("ammoVal").innerHTML=ammo+' <small>/ '+WEAPONS[weaponKey].ammo+'</small>';
+  $("reloadBtn").disabled=reloading||ammo===WEAPONS[weaponKey].ammo;
+}
+
+/* ---------- effects ---------- */
+function burst(x,y,color,n,speed,size){
+  for(var i=0;i<n;i++){
+    var a=Math.random()*Math.PI*2,v=(.3+Math.random()*.7)*(speed||280);
+    particles.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-50,life:.4+Math.random()*.5,age:0,
+      color:color,size:(size||4)*(.6+Math.random()*.9)});
+  }
+}
+function floater(x,y,text,color,big){floaters.push({x:x,y:y,text:text,color:color||"#fff",age:0,big:!!big})}
+function showHitmark(x,y,kill){
+  hitmark.style.left=x+"px";hitmark.style.top=y+"px";
+  hitmark.className=kill?"kill":"";hitmark.style.opacity=1;
+  clearTimeout(hitmark._h);hitmark._h=setTimeout(function(){hitmark.style.opacity=0},kill?320:150);
+}
+
+/* ---------- shooting ---------- */
+function hitTest(x,y){
+  var w=WEAPONS[weaponKey],best=null,bestScore=1e9;
+  players.forEach(function(p){
+    if(p.dead)return;
+    var hd=Math.hypot(x-p.headX,y-p.headY);
+    if(hd<=p.headR+w.spread*.5){
+      var s=hd/Math.max(p.headR,1);
+      if(s<bestScore){bestScore=s;best={p:p,head:true}}
+      return;
+    }
+    var dx=(x-p.x)/(p.rx+w.spread),dy=(y-p.y)/(p.ry+w.spread);
+    var d=dx*dx+dy*dy;
+    if(d<=1&&d<bestScore){bestScore=d;best={p:p,head:false}}
+  });
+  return best;
+}
+function shoot(x,y){
+  if(state!=="playing")return;
+  var now=performance.now(),w=WEAPONS[weaponKey];
+  if(now-lastShot<w.rate||reloading)return;
+  if(ammo<=0){sEmpty();toast("Hết đạn! Đang nạp lại…",1300);reload();lastShot=now;return}
+  lastShot=now;ammo--;shots++;
+  sShoot();
+  recoilAmt=Math.min(1.4,.45+w.kick*.45);
+  muzzleUntil=now+55;
+  shake=reduced?0:Math.min(11,3+w.kick*3.4);
+  if(!has3D){var gf=$("gunFallback");gf.classList.remove("recoil");void gf.offsetWidth;gf.classList.add("recoil")}
+  var fl=$("flash");fl.style.opacity=.13;setTimeout(function(){fl.style.opacity=0},45);
+  var mp=muzzleScreenPos();
+  tracers.push({x1:mp.x,y1:mp.y,x2:x,y2:y,age:0});
+  if(weaponKey==="shotgun")for(var i=0;i<8;i++)
+    tracers.push({x1:mp.x,y1:mp.y,x2:x+(Math.random()-.5)*140,y2:y+(Math.random()-.5)*140,age:0,faint:true});
+  shells.push({x:mp.x+70,y:mp.y+26,vx:130+Math.random()*90,vy:-200-Math.random()*70,rot:Math.random()*6,age:0});
+  if(mode==="online"){
+    var tgt=onlineHitTest(x,y);
+    if(tgt){
+      hits++;if(tgt.head)headshots++;
+      var odmg=Math.round(w.dmg*(tgt.head?1.8:1)*(0.9+Math.random()*.2));
+      sendTo(tgt.peer,{type:"hit",dmg:odmg,head:tgt.head,from:myName});
+      burst(x,y,tgt.head?"#ffd23e":"#ff6b5e",tgt.head?24:15,320,4.2);
+      floater(x,y-26,(tgt.head?"🎯 ĐẦU ":"")+"-"+odmg,tgt.head?"#ffd23e":"#ffffff",tgt.head);
+      sHitmark(tgt.head);showHitmark(x,y,false);
+      flashTile(tgt.peer);
+      cross.classList.add("hit");setTimeout(function(){cross.classList.remove("hit")},110);
+      if(navigator.vibrate)navigator.vibrate(tgt.head?30:16);
+    }else burst(x,y,"rgba(255,255,255,.85)",6,150,2.6);
+    renderHUD();
+    if(ammo===0)setTimeout(reload,280);
+    return;
+  }
+  var hit=hitTest(x,y);
+  if(hit){
+    hits++;if(hit.head)headshots++;
+    var dmg=Math.round(w.dmg*(hit.head?1.8:1)*(0.9+Math.random()*.2));
+    damagePlayer(hit.p,dmg,x,y,hit.head);
+  }else{
+    burst(x,y,"rgba(255,255,255,.85)",6,150,2.6);
+  }
+  renderHUD();
+  if(ammo===0)setTimeout(reload,280);
+}
+function damagePlayer(p,dmg,x,y,head){
+  p.hp-=dmg;p.flash=1;
+  burst(x,y,head?"#ffd23e":"#ff6b5e",head?24:15,320,4.2);
+  floater(x,y-26,(head?"🎯 ĐẦU ":"")+"-"+dmg,head?"#ffd23e":"#ffffff",head);
+  sHitmark(head);
+  cross.classList.add("hit");setTimeout(function(){cross.classList.remove("hit")},110);
+  if(navigator.vibrate)navigator.vibrate(head?30:16);
+  if(p.hp<=0){
+    p.hp=0;p.dead=true;p.respawnAt=performance.now()+5000;kills++;
+    burst(p.x,p.y,p.color,44,430,5.5);burst(p.x,p.y,"#ffffff",16,260,3.4);
+    showHitmark(x,y,true);
+    cross.classList.add("kill");setTimeout(function(){cross.classList.remove("kill")},340);
+    sKill();
+    feed("Bạn ▸ hạ gục "+p.name);
+    var kc=$("killcam");
+    $("killcamSub").textContent=p.name+" hồi sinh sau 5 giây · Tỉ số "+kills+" : "+deaths;
+    kc.classList.remove("show");void kc.offsetWidth;kc.classList.add("show");
+    clearTimeout(kc._h);kc._h=setTimeout(function(){kc.classList.remove("show")},2300);
+    if(navigator.vibrate)navigator.vibrate([40,40,80]);
+    renderHUD();
+    if(kills>=5)setTimeout(function(){gameOver(true)},900);
+  }else{
+    showHitmark(x,y,false);
+  }
+}
+function reload(){
+  var w=WEAPONS[weaponKey];
+  if(state!=="playing"||reloading||ammo===w.ammo)return;
+  reloading=true;sReload();$("reloadBtn").textContent="ĐANG NẠP…";renderHUD();
+  setTimeout(function(){
+    ammo=w.ammo;reloading=false;$("reloadBtn").textContent="⟳ NẠP ĐẠN";renderHUD();
+  },w.reload);
+}
+$("reloadBtn").addEventListener("click",function(e){e.stopPropagation();reload()});
+
+/* enemy return fire */
+function enemyShoot(now){
+  var alive=alivePlayers();
+  if(!alive.length)return;
+  var p=alive[Math.floor(Math.random()*alive.length)];
+  sEnemyShoot();
+  tracers.push({x1:p.x,y1:p.y-10,x2:W/2+(Math.random()-.5)*160,y2:H*.92,age:0,enemy:true});
+  if(Math.random()<.68){
+    var dmg=Math.round(6+Math.random()*9);
+    myHp-=dmg;lastHurtAt=now;
+    var hurt=$("hurt");hurt.style.opacity=1;setTimeout(function(){hurt.style.opacity=0},240);
+    shake=reduced?0:Math.max(shake,7);
+    sHurt();floater(W/2,H*.3,"-"+dmg+" HP","#ff8a7a",true);
+    if(navigator.vibrate)navigator.vibrate(70);
+    renderHUD();
+    if(myHp<=0){myHp=0;die(p.name,null)}
+  }else{
+    floater(W/2+(Math.random()-.5)*220,H*.34,"TRƯỢT!","#cfe6bd",false);
+  }
+}
+function die(killerName,killerPeer){
+  deaths++;state="dead";stopFire();
+  feed(killerName+" ▸ hạ gục Bạn",true);
+  if(mode==="online"){
+    if(killerPeer)sendTo(killerPeer,{type:"died",name:myName});
+    broadcast({type:"state",name:myName,hp:0,dead:true,kills:kills,deaths:deaths});
+    if(isHost)relayFeed(killerName+" ▸ hạ gục "+myName);
+  }
+  $("deathSub").textContent=killerName+" đã hạ gục bạn · Tỉ số "+kills+" : "+deaths;
+  respawnAt=performance.now()+4000;
+  $("deathOverlay").style.display="flex";
+  beep(220,.5,"sawtooth",.25,55);noiseBurst(.5,.6,500);
+  if(navigator.vibrate)navigator.vibrate([120,60,160]);
+  renderHUD();
+  if(deaths>=5)setTimeout(function(){$("deathOverlay").style.display="none";gameOver(false)},2600);
+}
+
+/* ---------- drawing ---------- */
+function drawHpBar(p){
+  var bw=Math.min(160,Math.max(88,p.rx*1.7)),bx=p.headX-bw/2,by=p.headY-p.headR-46;
+  ctx.save();
+  ctx.font="900 13px system-ui";ctx.textAlign="center";
+  ctx.lineWidth=4;ctx.strokeStyle="rgba(0,0,0,.7)";
+  var label=p.dead?"💀 "+p.name:p.name;
+  ctx.strokeText(label,p.headX,by-6);ctx.fillStyle="#fff";ctx.fillText(label,p.headX,by-6);
+  ctx.fillStyle="rgba(0,0,0,.62)";ctx.fillRect(bx-2,by-2,bw+4,15);
+  ctx.fillStyle="rgba(255,255,255,.22)";ctx.fillRect(bx,by,bw,11);
+  var pct=Math.max(0,p.hp/100);
+  ctx.fillStyle=pct>.5?"#57d92e":pct>.25?"#ffb03a":"#ff4747";
+  ctx.fillRect(bx,by,bw*pct,11);
+  ctx.font="900 11px system-ui";ctx.fillStyle="#fff";
+  ctx.fillText(Math.ceil(p.hp)+" HP",p.headX,by+9.5);
+  ctx.restore();
+}
+function drawBrackets(p,now){
+  var x=p.x,y=p.y,rx=p.rx+16,ry=p.ry+20,L=24;
+  ctx.save();
+  ctx.strokeStyle=p.dead?"rgba(255,71,71,.9)":(p.flash>0?"#ffd23e":p.color);
+  ctx.lineWidth=3.4;ctx.lineCap="round";
+  ctx.shadowColor="rgba(0,0,0,.65)";ctx.shadowBlur=5;
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(s){
+    ctx.beginPath();
+    ctx.moveTo(x+s[0]*rx,y+s[1]*ry-s[1]*L);
+    ctx.lineTo(x+s[0]*rx,y+s[1]*ry);
+    ctx.lineTo(x+s[0]*rx-s[0]*L,y+s[1]*ry);
+    ctx.stroke();
+  });
+  /* head ring */
+  ctx.strokeStyle=p.dead?"rgba(255,71,71,.65)":"rgba(255,210,62,.85)";
+  ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.lineDashOffset=-now/40;
+  ctx.beginPath();ctx.arc(p.headX,p.headY,p.headR+5,0,Math.PI*2);ctx.stroke();
+  ctx.setLineDash([]);
+  if(p.flash>0){
+    ctx.fillStyle="rgba(255,60,40,"+(p.flash*.28)+")";
+    ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
+  }
+  if(p.dead){
+    var left=Math.max(0,Math.ceil((p.respawnAt-now)/1000));
+    ctx.font="900 30px system-ui";ctx.textAlign="center";
+    ctx.lineWidth=6;ctx.strokeStyle="rgba(0,0,0,.75)";
+    ctx.strokeText("💀 ĐÃ BỊ HẠ",x,y-8);ctx.fillStyle="#ff4747";ctx.fillText("💀 ĐÃ BỊ HẠ",x,y-8);
+    ctx.font="800 16px system-ui";
+    ctx.strokeText("Hồi sinh sau "+left+"s",x,y+22);ctx.fillStyle="#fff";ctx.fillText("Hồi sinh sau "+left+"s",x,y+22);
+  }
+  ctx.restore();
+  drawHpBar(p);
+}
+function drawDemoPerson(p,now){
+  var bob=reduced?0:Math.sin(now/460+p.phase)*5;
+  var x=p.x,y=p.y+bob,s=Math.min(1.15,Math.min(W,H)/760+.38);
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  if(p.dead){ctx.globalAlpha=.45;ctx.rotate(-.5);ctx.translate(0,40)}
+  /* legs */
+  ctx.fillStyle="#33404d";
+  ctx.fillRect(-34,58,26,86);ctx.fillRect(9,58,26,86);
+  ctx.fillStyle="#1d252e";ctx.fillRect(-40,138,36,14);ctx.fillRect(5,138,36,14);
+  /* body / vest */
+  ctx.fillStyle=p.shirt;
+  ctx.beginPath();ctx.moveTo(-46,-52);ctx.lineTo(46,-52);ctx.lineTo(40,66);ctx.lineTo(-40,66);ctx.closePath();ctx.fill();
+  ctx.fillStyle="#2c3530";ctx.fillRect(-34,-40,68,74);
+  ctx.fillStyle="#3d4a40";ctx.fillRect(-30,-30,24,26);ctx.fillRect(7,-30,24,26);ctx.fillRect(-30,4,60,22);
+  /* arms holding gun toward viewer */
+  ctx.strokeStyle=p.shirt;ctx.lineWidth=24;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(-42,-38);ctx.lineTo(-16,6);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(42,-38);ctx.lineTo(18,2);ctx.stroke();
+  ctx.fillStyle="#d9a066";
+  ctx.beginPath();ctx.arc(-14,8,13,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(17,4,13,0,Math.PI*2);ctx.fill();
+  /* their gun */
+  ctx.fillStyle="#1c232a";ctx.fillRect(-8,-16,17,52);
+  ctx.beginPath();ctx.arc(0,-18,15,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#0d1218";ctx.beginPath();ctx.arc(0,-18,8,0,Math.PI*2);ctx.fill();
+  /* head */
+  ctx.fillStyle="#e8b07d";ctx.beginPath();ctx.arc(0,-96,42,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#26313b";ctx.beginPath();ctx.arc(0,-108,43,Math.PI,0);ctx.fill(); /* helmet */
+  ctx.fillRect(-46,-112,92,12);
+  ctx.fillStyle=p.color;ctx.fillRect(-46,-104,92,7);
+  if(p.dead){
+    ctx.strokeStyle="#26313b";ctx.lineWidth=5;ctx.lineCap="round";
+    [[-16],[16]].forEach(function(e){
+      ctx.beginPath();ctx.moveTo(e[0]-8,-96);ctx.lineTo(e[0]+8,-80);
+      ctx.moveTo(e[0]+8,-96);ctx.lineTo(e[0]-8,-80);ctx.stroke();
+    });
+  }else{
+    ctx.fillStyle="#26313b";
+    ctx.beginPath();ctx.arc(-15,-88,4.6,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(15,-88,4.6,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#a06a3a";ctx.lineWidth=4;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(-9,-68);ctx.lineTo(9,-68);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ---------- main loop ---------- */
+var lastT=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+  ctx.clearRect(0,0,W,H);
+  checkFaces(now);
+  if(state==="playing"){
+    /* respawn players */
+    players.forEach(function(p){
+      if(p.dead&&now>=p.respawnAt){p.dead=false;p.hp=100;burst(p.x,p.y,"#b6f34e",22,280,4);feed(p.name+" đã hồi sinh")}
+      p.flash=Math.max(0,p.flash-dt*4.5);
+    });
+    /* drop stale face targets */
+    var before=players.length;
+    players=players.filter(function(p){return p.kind!=="face"||now-p.lastSeen<4200||p.dead});
+    if(before!==players.length&&!players.length&&!demoMode){
+      var d=makePlayer("default",W/2,H*.46);d.name="ĐỐI THỦ";players.push(d);
+    }
+    /* enemy fire + regen */
+    if(returnFire&&mode==="local"){
+      enemyTimer-=dt;
+      if(enemyTimer<=0){enemyShoot(now);enemyTimer=1.7+Math.random()*1.7}
+    }
+    if(myHp>0&&myHp<100&&now-lastHurtAt>5000){myHp=Math.min(100,myHp+9*dt);renderHUD()}
+    if(myHp<=32)renderHUD();
+  }
+  if(state==="dead"){
+    var left=Math.max(0,Math.ceil((respawnAt-now)/1000));
+    $("respawnCount").textContent=left;
+    if(now>=respawnAt&&deaths<5){
+      myHp=100;state="playing";enemyTimer=2.4;
+      if(mode==="online")broadcast({type:"state",name:myName,hp:100,dead:false,kills:kills,deaths:deaths});
+      $("deathOverlay").style.display="none";
+      toast("Đã hồi sinh — đấu tiếp!",1600);renderHUD();
+    }
+  }
+  /* position demo / default targets responsively */
+  players.forEach(function(p){
+    if(p.kind==="demo"){
+      p.x=W*p.baseX;p.y=H*.58;
+      var s=Math.min(1.15,Math.min(W,H)/760+.38);
+      p.headX=p.x;p.headY=p.y-96*s;p.headR=44*s;p.rx=56*s;p.ry=118*s;
+    }else if(p.kind==="default"){
+      p.x=W/2;p.y=H*.48;p.headX=W/2;p.headY=H*.24;
+      p.rx=Math.min(W*.34,300);p.ry=H*.3;p.headR=Math.min(W*.13,110);
+    }
+  });
+  if(state!=="menu"){
+    players.forEach(function(p){if(p.kind==="demo")drawDemoPerson(p,now)});
+    players.forEach(function(p){drawBrackets(p,now)});
+  }
+  /* tracers */
+  tracers=tracers.filter(function(t){return t.age<.09});
+  tracers.forEach(function(t){
+    t.age+=dt;
+    ctx.save();ctx.globalAlpha=(1-t.age/.09)*(t.faint?.35:.9);
+    ctx.strokeStyle=t.enemy?"#ff8a5c":"#ffe98a";ctx.lineWidth=t.faint?1.4:2.8;ctx.lineCap="round";
+    ctx.shadowColor=t.enemy?"#ff4747":"#ffb03a";ctx.shadowBlur=9;
+    ctx.beginPath();ctx.moveTo(t.x1,t.y1);ctx.lineTo(t.x2,t.y2);ctx.stroke();ctx.restore();
+  });
+  shells=shells.filter(function(s){return s.age<.8});
+  shells.forEach(function(s){
+    s.age+=dt;s.vy+=950*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.rot+=dt*15;
+    ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.rot);
+    ctx.fillStyle="#e8b93e";ctx.fillRect(-2.5,-6,5,12);ctx.fillStyle="#a33";ctx.fillRect(-2.5,2,5,4);
+    ctx.restore();
+  });
+  particles=particles.filter(function(p){return p.age<p.life});
+  particles.forEach(function(p){
+    p.age+=dt;p.vy+=540*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    ctx.save();ctx.globalAlpha=Math.max(0,1-p.age/p.life);
+    ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();ctx.restore();
+  });
+  floaters=floaters.filter(function(f){return f.age<1});
+  floaters.forEach(function(f){
+    f.age+=dt;f.y-=54*dt;
+    ctx.save();ctx.globalAlpha=Math.max(0,1-f.age);
+    ctx.font="900 "+(f.big?28:21)+"px system-ui";ctx.textAlign="center";
+    ctx.lineWidth=5;ctx.strokeStyle="rgba(0,0,0,.7)";ctx.strokeText(f.text,f.x,f.y);
+    ctx.fillStyle=f.color;ctx.fillText(f.text,f.x,f.y);ctx.restore();
+  });
+  updateGun(now,dt);
+  if(shake>0){
+    shake=Math.max(0,shake-dt*48);
+    stage.style.transform="translate("+((Math.random()-.5)*shake)+"px,"+((Math.random()-.5)*shake)+"px)";
+  }else stage.style.transform="";
+}
+
+/* ---------- flow ---------- */
+function show(id,on){$(id).style.display=on?"flex":"none"}
+function startGame(newMode){
+  mode=newMode||"local";
+  myHp=100;kills=0;deaths=0;shots=0;hits=0;headshots=0;
+  ammo=WEAPONS[weaponKey].ammo;reloading=false;enemyTimer=2.6;armingLock=false;
+  particles=[];floaters=[];tracers=[];shells=[];
+  $("killfeed").innerHTML="";$("killcam").classList.remove("show");
+  $("lockBtn").classList.remove("arming");$("lockBtn").textContent="＋ KHÓA NGƯỜI";
+  $("lockBtn").style.display=(demoMode||mode==="online")?"none":"block";
+  $("reloadBtn").textContent="⟳ NẠP ĐẠN";
+  if(mode==="online"){players=[];playerSeq=0}else resetPlayers();
+  buildGun();
+  show("menuOverlay",false);show("overOverlay",false);show("pauseOverlay",false);
+  $("deathOverlay").style.display="none";
+  $("hud").style.display="flex";$("controls").style.display="flex";
+  cross.style.display="block";
+  if(!has3D)$("gunFallback").style.display="block";
+  var hint=$("hint");
+  hint.textContent=mode==="online"?"Chạm vào người đối thủ trên màn hình để bắn!":
+    demoMode?"Chạm vào đối thủ để bắn — trúng đầu sát thương ×1.8!":
+    "Hướng camera vào đối thủ rồi chạm vào người họ để bắn!";
+  hint.style.display="block";hint.style.opacity=1;
+  setTimeout(function(){hint.style.opacity=0},4600);
+  aimX=W/2;aimY=H/2;moveCross();
+  state="playing";renderHUD();
+  beep(523,.1,"sine",.16);setTimeout(function(){beep(784,.15,"sine",.16)},115);
+  feed(mode==="online"?"Đã vào phòng "+roomCode+" — hạ 5 lần để thắng!":"Trận đấu bắt đầu — hạ 5 lần để thắng!");
+  if(mode==="online")broadcast({type:"state",name:myName,hp:100,dead:false,kills:0,deaths:0});
+}
+function gameOver(won){
+  if(state==="over")return;
+  state="over";stopFire();
+  if(mode==="online")broadcast({type:"gameover",name:myName,won:won,kills:kills,deaths:deaths});
+  $("overIcon").textContent=won?"🏆":"💀";
+  $("finalTitle").textContent=won?"CHIẾN THẮNG!":"THẤT BẠI!";
+  $("finalTitle").style.color=won?"#b6f34e":"#ff4747";
+  $("overMsg").textContent=won?
+    "Bạn hạ gục đối thủ "+kills+" lần — xạ thủ số một!":
+    "Đối thủ hạ bạn "+deaths+" lần. Đấu lại để phục thù nhé!";
+  $("stKills").textContent=kills;$("stDeaths").textContent=deaths;
+  $("stAcc").textContent=(shots?Math.round(hits/shots*100):0)+"%";
+  $("stHead").textContent=headshots;
+  $("hud").style.display="none";$("controls").style.display="none";
+  cross.style.display="none";$("gunFallback").style.display="none";
+  show("overOverlay",true);
+  if(won)sKill();else beep(196,.6,"sawtooth",.22,65);
+}
+function toMenu(){
+  state="menu";players=[];particles=[];floaters=[];
+  leaveRoom();mode="local";
+  $("hud").style.display="none";$("controls").style.display="none";
+  cross.style.display="none";$("gunFallback").style.display="none";
+  $("deathOverlay").style.display="none";$("killcam").classList.remove("show");
+  show("pauseOverlay",false);show("overOverlay",false);show("menuOverlay",true);
+}
+$("startCamBtn").addEventListener("click",function(){
+  audio();
+  var btn=this;btn.disabled=true;btn.textContent="ĐANG MỞ CAMERA…";
+  facing="environment";
+  startCamera().then(function(){
+    btn.disabled=false;btn.innerHTML="📷 CHƠI CÙNG KHUNG HÌNH (1 MÁY)";
+    toast("Camera sẵn sàng! Hướng vào đối thủ và chạm để bắn 🎯",2600);
+    startGame();
+  }).catch(function(){
+    btn.disabled=false;btn.innerHTML="📷 CHƠI CÙNG KHUNG HÌNH (1 MÁY)";
+    usingCamera=false;demoMode=true;video.style.display="none";demo.style.display="block";
+    toast("Không mở được camera (chưa cấp quyền?) — đấu thử với đối thủ mô phỏng",3800);
+    startGame();
+  });
+});
+$("startDemoBtn").addEventListener("click",function(){
+  audio();stopStream();usingCamera=false;demoMode=true;
+  video.style.display="none";demo.style.display="block";
+  startGame();
+});
+$("pauseBtn").addEventListener("click",function(e){
+  e.stopPropagation();if(state!=="playing")return;
+  if(mode!=="online")state="paused";
+  stopFire();
+  $("pauseScore").textContent=(mode==="online"?"Đang đấu online phòng "+roomCode+" — trận vẫn tiếp diễn! ":"")+
+    "Tỉ số hạ gục "+kills+" : "+deaths+" bị hạ · máu của bạn "+Math.ceil(myHp)+" HP";
+  show("pauseOverlay",true);
+});
+$("resumeBtn").addEventListener("click",function(){show("pauseOverlay",false);if(state==="paused")state="playing";enemyTimer=Math.max(enemyTimer,1.2)});
+$("clearTargetsBtn").addEventListener("click",function(){
+  players=players.filter(function(p){return p.kind==="demo"});
+  if(!players.length&&!demoMode){var d=makePlayer("default",W/2,H*.46);d.name="ĐỐI THỦ";players.push(d)}
+  toast("Đã xóa mục tiêu đã khóa",1800);
+});
+$("restartBtn").addEventListener("click",function(){startGame(mode)});
+$("quitBtn").addEventListener("click",toMenu);
+$("againBtn").addEventListener("click",function(){startGame(mode)});
+$("menuBtn").addEventListener("click",toMenu);
+
+/* lock-on additional people in frame */
+$("lockBtn").addEventListener("click",function(e){
+  e.stopPropagation();
+  if(state!=="playing")return;
+  armingLock=!armingLock;
+  this.classList.toggle("arming",armingLock);
+  this.textContent=armingLock?"👆 CHẠM VÀO NGƯỜI…":"＋ KHÓA NGƯỜI";
+  if(armingLock)toast("Chạm vào từng người trong khung hình để khóa mục tiêu cho họ",2800);
+});
+function addManualTarget(x,y){
+  removeDefault();
+  var p=makePlayer("manual",x,y+40);
+  p.headX=x;p.headY=y-70;p.headR=42;p.rx=76;p.ry=118;
+  players.push(p);sLock();
+  burst(x,y,p.color,18,240,4);
+  feed("Đã khóa "+p.name+" — 100 HP");
+  toast("Đã khóa "+p.name+"! Chạm vào họ để bắn, hoặc bấm ＋ để khóa thêm người",2400);
+}
+
+/* ---------- input ---------- */
+function moveCross(){cross.style.left=aimX+"px";cross.style.top=aimY+"px"}
+var firing=false,fireTimer=null,lastPointerAt=0;
+function holdFire(x,y){
+  shoot(x,y);
+  clearInterval(fireTimer);
+  fireTimer=setInterval(function(){if(firing)shoot(aimX,aimY)},40);
+}
+function stopFire(){firing=false;clearInterval(fireTimer)}
+stage.addEventListener("pointermove",function(e){aimX=e.clientX;aimY=e.clientY;moveCross()});
+stage.addEventListener("pointerdown",function(e){
+  if(state!=="playing")return;
+  if(e.target.closest("button")||e.target.closest(".overlay"))return;
+  lastPointerAt=performance.now();
+  aimX=e.clientX;aimY=e.clientY;moveCross();
+  if(armingLock){
+    addManualTarget(aimX,aimY);
+    armingLock=false;
+    var lb=$("lockBtn");lb.classList.remove("arming");lb.textContent="＋ KHÓA NGƯỜI";
+    return;
+  }
+  firing=true;holdFire(aimX,aimY);
+});
+stage.addEventListener("click",function(e){
+  if(state!=="playing"||performance.now()-lastPointerAt<600)return;
+  if(e.target.closest("button")||e.target.closest(".overlay"))return;
+  aimX=e.clientX;aimY=e.clientY;moveCross();
+  if(armingLock){addManualTarget(aimX,aimY);armingLock=false;
+    var lb=$("lockBtn");lb.classList.remove("arming");lb.textContent="＋ KHÓA NGƯỜI";return}
+  shoot(aimX,aimY);
+});
+window.addEventListener("pointerup",stopFire);
+window.addEventListener("pointercancel",stopFire);
+$("fireBtn").addEventListener("pointerdown",function(e){
+  e.preventDefault();e.stopPropagation();
+  if(state!=="playing")return;
+  lastPointerAt=performance.now();firing=true;holdFire(aimX,aimY);
+});
+$("fireBtn").addEventListener("click",function(e){
+  e.stopPropagation();
+  if(state!=="playing"||performance.now()-lastPointerAt<600)return;
+  shoot(aimX,aimY);
+});
+$("fireBtn").addEventListener("pointerup",stopFire);
+$("fireBtn").addEventListener("pointerleave",stopFire);
+window.addEventListener("keydown",function(e){
+  if(e.code==="Space"){e.preventDefault();if(state==="playing"&&!e.repeat){firing=true;holdFire(aimX,aimY)}}
+  if(e.code==="KeyR")reload();
+  if(e.code==="KeyP"||e.code==="Escape"){
+    if(state==="playing")$("pauseBtn").click();
+    else if(state==="paused")$("resumeBtn").click();
+  }
+});
+window.addEventListener("keyup",function(e){if(e.code==="Space")stopFire()});
+document.addEventListener("contextmenu",function(e){e.preventDefault()});
+
+
+/* ---------- online multiplayer (PeerJS rooms) ---------- */
+function peerIdFor(code){return "fpscamvn-"+code.toLowerCase()}
+function genCode(){
+  var chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789",c="";
+  for(var i=0;i<6;i++)c+=chars[Math.floor(Math.random()*chars.length)];
+  return c;
+}
+function getName(){
+  var v=($("nameInput").value||"").trim();
+  myName=(v||"NGƯỜI CHƠI").toUpperCase().slice(0,14);
+  return myName;
+}
+function getLocalStream(){
+  if(localStream&&localStream.active)return Promise.resolve(localStream);
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+    return Promise.reject(new Error("Thiết bị không hỗ trợ camera"));
+  return navigator.mediaDevices.getUserMedia({
+    video:{facingMode:{ideal:"user"},width:{ideal:1280},height:{ideal:720}},audio:false
+  }).then(function(st){
+    localStream=st;stream=st;
+    var pip=$("localPip");pip.srcObject=st;pip.play().catch(function(){});
+    return st;
+  });
+}
+function peerRec(id){
+  if(!peers[id])peers[id]={id:id,name:"ĐỐI THỦ",hp:100,dead:false,conn:null,call:null,tile:null,videoEl:null,hpEl:null,nameEl:null,flashEl:null};
+  return peers[id];
+}
+function layoutGrid(){
+  var grid=$("remoteGrid"),n=Object.keys(peers).filter(function(k){return peers[k].tile}).length;
+  grid.className=n?"n"+Math.min(n,4):"";
+  grid.style.display=n?"grid":"none";
+}
+function ensureTile(p){
+  if(p.tile)return;
+  var tile=document.createElement("div");tile.className="tile";
+  var v=document.createElement("video");v.autoplay=true;v.playsInline=true;v.muted=true;
+  var flash=document.createElement("div");flash.className="tFlash";
+  var info=document.createElement("div");info.className="tInfo";
+  var nm=document.createElement("div");nm.className="tName";nm.textContent=p.name+" · 100 HP";
+  var wrap=document.createElement("div");wrap.className="tHpWrap";
+  var hp=document.createElement("div");hp.className="tHp";wrap.appendChild(hp);
+  info.appendChild(nm);info.appendChild(wrap);
+  var dead=document.createElement("div");dead.className="tDead";
+  dead.innerHTML="<div>💀 ĐÃ BỊ HẠ<br><span style='font-size:15px;color:#ffd9d4'>Đang chờ hồi sinh…</span></div>";
+  tile.appendChild(v);tile.appendChild(flash);tile.appendChild(info);tile.appendChild(dead);
+  $("remoteGrid").appendChild(tile);
+  p.tile=tile;p.videoEl=v;p.hpEl=hp;p.nameEl=nm;p.flashEl=flash;
+  layoutGrid();
+}
+function updateTile(p){
+  if(!p.tile)return;
+  p.hpEl.style.width=Math.max(0,p.hp)+"%";
+  p.hpEl.classList.toggle("low",p.hp<=32);
+  p.nameEl.textContent=p.name+" · "+Math.ceil(Math.max(0,p.hp))+" HP";
+  p.tile.classList.toggle("dead",!!p.dead);
+}
+function flashTile(p){
+  if(!p.flashEl)return;
+  p.flashEl.style.opacity=1;
+  setTimeout(function(){p.flashEl.style.opacity=0},130);
+}
+function removePeer(id,why){
+  var p=peers[id];if(!p)return;
+  if(p.tile&&p.tile.parentNode)p.tile.parentNode.removeChild(p.tile);
+  delete peers[id];layoutGrid();
+  if(why)feed(p.name+" đã rời phòng",true);
+  updateRoomStatus();
+}
+function sendTo(p,msg){try{if(p&&p.conn&&p.conn.open)p.conn.send(msg)}catch(e){}}
+function broadcast(msg){Object.keys(peers).forEach(function(k){sendTo(peers[k],msg)})}
+function relayFeed(text){broadcast({type:"feed",text:text})}
+function onlineHitTest(x,y){
+  var best=null;
+  Object.keys(peers).forEach(function(k){
+    var p=peers[k];
+    if(!p.tile||p.dead)return;
+    var r=p.tile.getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom){
+      var head=(y-r.top)<r.height*.38&&Math.abs(x-(r.left+r.width/2))<r.width*.34;
+      best={peer:p,head:head};
+    }
+  });
+  return best;
+}
+function handleMsg(p,msg){
+  if(!msg||!msg.type)return;
+  if(msg.type==="hello"){
+    p.name=(msg.name||"ĐỐI THỦ").toUpperCase().slice(0,14);
+    ensureTile(p);updateTile(p);
+    sendTo(p,{type:"welcome",name:myName,hp:myHp,dead:state==="dead"});
+    feed(p.name+" đã vào phòng!");
+    if(isHost)relayFeed(p.name+" đã vào phòng!");
+    updateRoomStatus();
+  }else if(msg.type==="welcome"){
+    p.name=(msg.name||"CHỦ PHÒNG").toUpperCase().slice(0,14);
+    if(typeof msg.hp==="number")p.hp=msg.hp;
+    p.dead=!!msg.dead;ensureTile(p);updateTile(p);
+  }else if(msg.type==="hit"){
+    if(state!=="playing"&&state!=="dead")return;
+    if(state==="dead")return;
+    myHp-=msg.dmg;lastHurtAt=performance.now();
+    var hurt=$("hurt");hurt.style.opacity=1;setTimeout(function(){hurt.style.opacity=0},240);
+    shake=reduced?0:Math.max(shake,7);
+    sHurt();floater(W/2,H*.3,"-"+msg.dmg+" HP"+(msg.head?" 🎯":""),"#ff8a7a",true);
+    if(navigator.vibrate)navigator.vibrate(70);
+    if(myHp<=0){myHp=0;renderHUD();die(p.name,p)}
+    else{
+      broadcast({type:"state",name:myName,hp:myHp,dead:false,kills:kills,deaths:deaths});
+      renderHUD();
+    }
+  }else if(msg.type==="state"){
+    if(msg.name)p.name=msg.name.toUpperCase().slice(0,14);
+    if(typeof msg.hp==="number")p.hp=msg.hp;
+    p.dead=!!msg.dead;ensureTile(p);updateTile(p);
+    if(isHost){ /* relay to other guests so everyone sees the same match */
+      Object.keys(peers).forEach(function(k){
+        if(peers[k]!==p)sendTo(peers[k],{type:"feed",text:p.name+": "+Math.ceil(Math.max(0,p.hp))+" HP"+(p.dead?" · ĐÃ BỊ HẠ 💀":"")});
+      });
+    }
+  }else if(msg.type==="died"){
+    kills++;sKill();
+    feed("Bạn ▸ hạ gục "+p.name);
+    var kc=$("killcam");
+    $("killcamSub").textContent=p.name+" hồi sinh sau 4 giây · Tỉ số "+kills+" : "+deaths;
+    kc.classList.remove("show");void kc.offsetWidth;kc.classList.add("show");
+    clearTimeout(kc._h);kc._h=setTimeout(function(){kc.classList.remove("show")},2300);
+    if(navigator.vibrate)navigator.vibrate([40,40,80]);
+    renderHUD();
+    if(kills>=5)setTimeout(function(){gameOver(true)},900);
+  }else if(msg.type==="feed"){
+    feed(msg.text);
+  }else if(msg.type==="gameover"){
+    feed(msg.name+(msg.won?" đã thắng trận 🏆":" đã thua trận"),!msg.won);
+  }
+}
+function setupConn(conn){
+  var p=peerRec(conn.peer);p.conn=conn;
+  conn.on("open",function(){
+    sendTo(p,{type:"hello",name:myName});
+    sendTo(p,{type:"state",name:myName,hp:myHp,dead:state==="dead",kills:kills,deaths:deaths});
+    if(!isHost){
+      clearTimeout(joinTimer);
+      enterOnlineMatch();
+      toast("Đã vào phòng "+roomCode+"! Chạm vào đối thủ để bắn 🎯",3000);
+    }
+    updateRoomStatus();
+  });
+  conn.on("data",function(msg){handleMsg(p,msg)});
+  conn.on("close",function(){removePeer(conn.peer,true)});
+  conn.on("error",function(){});
+}
+function setupCall(call){
+  var p=peerRec(call.peer);p.call=call;
+  call.on("stream",function(remote){
+    ensureTile(p);
+    p.videoEl.srcObject=remote;
+    p.videoEl.play().catch(function(){});
+    updateTile(p);
+  });
+  call.on("close",function(){});
+  call.on("error",function(){});
+}
+function updateRoomStatus(){
+  var n=Object.keys(peers).length;
+  var el=$("roomStatus");
+  if(el)el.textContent=n?("Đã có "+n+" người chơi trong phòng — bấm VÀO TRẬN!"):"Đang chờ người chơi vào… (gửi mã phía trên cho bạn bè)";
+}
+function enterOnlineMatch(){
+  demoMode=false;usingCamera=true;
+  video.style.display="none";demo.style.display="none";
+  $("localPip").style.display="block";
+  layoutGrid();
+  if(state!=="playing"&&state!=="dead")startGame("online");
+}
+function leaveRoom(){
+  clearTimeout(joinTimer);
+  Object.keys(peers).forEach(function(k){
+    var p=peers[k];
+    try{if(p.conn)p.conn.close()}catch(e){}
+    try{if(p.call)p.call.close()}catch(e){}
+    if(p.tile&&p.tile.parentNode)p.tile.parentNode.removeChild(p.tile);
+  });
+  peers={};layoutGrid();
+  if(peer){try{peer.destroy()}catch(e){}peer=null}
+  if(localStream){localStream.getTracks().forEach(function(t){t.stop()});localStream=null;stream=null}
+  $("localPip").style.display="none";
+  $("roomCodeWrap").style.display="none";
+}
+function peerUnavailable(){
+  toast("Không kết nối được máy chủ phòng chơi. Kiểm tra mạng rồi thử lại, hoặc chơi cùng khung hình 1 máy.",4200);
+}
+$("createRoomBtn").addEventListener("click",function(){
+  audio();getName();
+  if(typeof Peer==="undefined"){peerUnavailable();return}
+  var btn=this;btn.disabled=true;btn.textContent="ĐANG TẠO PHÒNG…";
+  leaveRoom();
+  getLocalStream().then(function(){
+    isHost=true;roomCode=genCode();
+    peer=new Peer(peerIdFor(roomCode),{debug:0});
+    peer.on("open",function(){
+      btn.disabled=false;btn.textContent="＋ TẠO PHÒNG";
+      $("roomCode").textContent=roomCode;
+      $("roomCodeWrap").style.display="block";
+      updateRoomStatus();sLock();
+      toast("Phòng "+roomCode+" đã sẵn sàng — gửi mã cho bạn bè!",3200);
+    });
+    peer.on("connection",function(conn){setupConn(conn)});
+    peer.on("call",function(call){
+      getLocalStream().then(function(st){call.answer(st);setupCall(call)});
+    });
+    peer.on("error",function(err){
+      btn.disabled=false;btn.textContent="＋ TẠO PHÒNG";
+      if(err&&err.type==="unavailable-id"){$("createRoomBtn").click();return}
+      peerUnavailable();
+    });
+  }).catch(function(){
+    btn.disabled=false;btn.textContent="＋ TẠO PHÒNG";
+    toast("Cần cấp quyền camera trước để đấu online (camera quay người bạn cho đối thủ thấy)",4200);
+  });
+});
+$("joinRoomBtn").addEventListener("click",function(){
+  audio();getName();
+  var code=($("joinCodeInput").value||"").trim().toUpperCase();
+  if(code.length<4){toast("Nhập mã phòng bạn bè gửi cho bạn nhé",2600);return}
+  if(typeof Peer==="undefined"){peerUnavailable();return}
+  var btn=this;btn.disabled=true;btn.textContent="ĐANG VÀO…";
+  leaveRoom();
+  getLocalStream().then(function(st){
+    isHost=false;roomCode=code;
+    peer=new Peer({debug:0});
+    peer.on("open",function(){
+      var hostId=peerIdFor(code);
+      setupConn(peer.connect(hostId,{reliable:true}));
+      setupCall(peer.call(hostId,st));
+      joinTimer=setTimeout(function(){
+        btn.disabled=false;btn.textContent="VÀO PHÒNG";
+        toast("Không thấy phòng "+code+" — kiểm tra lại mã và chắc chắn chủ phòng đang mở game",4200);
+        leaveRoom();
+      },14000);
+    });
+    peer.on("error",function(err){
+      btn.disabled=false;btn.textContent="VÀO PHÒNG";
+      clearTimeout(joinTimer);
+      if(err&&err.type==="peer-unavailable")
+        toast("Không thấy phòng "+code+" — kiểm tra lại mã nhé",3600);
+      else peerUnavailable();
+    });
+    setTimeout(function(){btn.disabled=false;btn.textContent="VÀO PHÒNG"},16000);
+  }).catch(function(){
+    btn.disabled=false;btn.textContent="VÀO PHÒNG";
+    toast("Cần cấp quyền camera trước để đấu online (camera quay người bạn cho đối thủ thấy)",4200);
+  });
+});
+$("copyCodeBtn").addEventListener("click",function(){
+  var done=function(){toast("Đã sao chép mã phòng "+roomCode+" — gửi cho bạn bè nhé!",2600)};
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(roomCode).then(done).catch(function(){toast("Mã phòng: "+roomCode,4000)});
+  else toast("Mã phòng: "+roomCode,4000);
+});
+$("enterMatchBtn").addEventListener("click",function(){
+  audio();enterOnlineMatch();
+  if(!Object.keys(peers).length)toast("Bạn vào trận trước — bạn bè nhập mã "+roomCode+" sẽ xuất hiện ngay!",3600);
+});
+$("joinCodeInput").addEventListener("keydown",function(e){
+  if(e.key==="Enter")$("joinRoomBtn").click();
+  e.stopPropagation();
+});
+$("nameInput").addEventListener("keydown",function(e){e.stopPropagation()});
+
+/* init */
+resize();
+has3D=initGun3D();
+if(has3D){gunCur.x=gunBase.x;gunCur.y=gunBase.y;gunCur.ry=gunBase.ry}
+moveCross();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
